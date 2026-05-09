@@ -1,65 +1,228 @@
-import Image from "next/image";
+'use client'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+
+const STATUS_NEXT = { 'Pending': 'In Progress', 'In Progress': 'Done', 'Done': null }
+
+function formatTime(iso) {
+  if (!iso) return null
+  return new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
+}
+
+function formatDate(iso) {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
 
 export default function Home() {
+  const [tasks, setTasks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const router = useRouter()
+
+  useEffect(() => { fetchTasks() }, [])
+
+  async function fetchTasks() {
+    const res = await fetch('/api/tasks')
+    const data = await res.json()
+    setTasks(data)
+    setLoading(false)
+  }
+
+  async function updateStatus(task) {
+    const next = STATUS_NEXT[task.status]
+    if (!next) return
+    await fetch(`/api/tasks/${task.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...task, status: next })
+    })
+    fetchTasks()
+  }
+
+  async function deleteTask(id) {
+    if (!confirm('Delete this task?')) return
+    await fetch(`/api/tasks/${id}`, { method: 'DELETE' })
+    fetchTasks()
+  }
+
+  const pending = tasks.filter(t => t.status === 'Pending')
+  const inProgress = tasks.filter(t => t.status === 'In Progress')
+  const done = tasks.filter(t => t.status === 'Done')
+  const upcoming = tasks.filter(t => t.endDate && t.status !== 'Done')
+    .sort((a, b) => new Date(a.endDate) - new Date(b.endDate))
+    .slice(0, 4)
+
+  const now = new Date()
+  const hour = now.getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <>
+      <div className="topbar">
+        <div className="topbar-title">
+          <h1>{greeting} 👋</h1>
+          <p>You have {pending.length + inProgress.length} task{pending.length + inProgress.length !== 1 ? 's' : ''} remaining. Keep it up!</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <Link href="/tasks/new">
+          <button className="btn btn-primary">+ Add Task</button>
+        </Link>
+      </div>
+
+      {/* Stats */}
+      <div className="stats-row">
+        <div className="stat-card">
+          <div className="stat-label">Total Tasks</div>
+          <div className="stat-value primary">{tasks.length}</div>
         </div>
-      </main>
-    </div>
-  );
+        <div className="stat-card">
+          <div className="stat-label">Pending</div>
+          <div className="stat-value yellow">{pending.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">In Progress</div>
+          <div className="stat-value" style={{color:'#2563eb'}}>{inProgress.length}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Completed</div>
+          <div className="stat-value green">{done.length}</div>
+        </div>
+      </div>
+
+      {/* Content Grid */}
+      <div className="content-grid">
+
+        {/* To-Do List */}
+        <div className="section-card">
+          <div className="section-header">
+            <h2>📋 To-Do List</h2>
+            <Link href="/tasks">
+              <button className="btn btn-outline btn-sm">View All</button>
+            </Link>
+          </div>
+
+          {loading ? (
+            <div className="loading">Loading tasks...</div>
+          ) : tasks.filter(t => t.status !== 'Done').length === 0 ? (
+            <div className="empty-state">
+              <div className="empty-icon">🎉</div>
+              <p>All tasks completed!</p>
+              <Link href="/tasks/new">
+                <button className="btn btn-primary">Add a new task</button>
+              </Link>
+            </div>
+          ) : (
+            tasks.filter(t => t.status !== 'Done').map(task => (
+              <div className="task-item" key={task.id}>
+                <div
+                  className={`task-circle ${task.status === 'Done' ? 'done' : ''}`}
+                  onClick={() => updateStatus(task)}
+                  title="Mark as next status"
+                />
+                <div className="task-info">
+                  <div className={`task-title ${task.status === 'Done' ? 'done-text' : ''}`}>
+                    {task.title}
+                  </div>
+                  <div className="task-meta">
+                    {task.startDate && (
+                      <span className="task-time">🕐 {formatTime(task.startDate)}</span>
+                    )}
+                    {task.endDate && (
+                      <span className="task-time">→ {formatDate(task.endDate)}</span>
+                    )}
+                    <span className={`badge ${task.status === 'In Progress' ? 'in-progress' : 'pending'}`}>
+                      {task.status}
+                    </span>
+                  </div>
+                </div>
+                <div className="task-actions">
+                  <button className="btn btn-warning btn-sm" onClick={() => router.push(`/tasks/edit/${task.id}`)}>✏️</button>
+                  <button className="btn btn-danger btn-sm" onClick={() => deleteTask(task.id)}>🗑️</button>
+                </div>
+              </div>
+            ))
+          )}
+
+          {/* Recently Done */}
+          {done.length > 0 && (
+            <div style={{ marginTop: '1.5rem' }}>
+              <h3 style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--muted)', marginBottom: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                ✅ Recently Done
+              </h3>
+              {done.slice(0, 3).map(task => (
+                <div className="task-item" key={task.id} style={{ opacity: 0.6 }}>
+                  <div className="task-circle done" />
+                  <div className="task-info">
+                    <div className="task-title done-text">{task.title}</div>
+                  </div>
+                  <div className="task-actions">
+                    <button className="btn btn-danger btn-sm" onClick={() => deleteTask(task.id)}>🗑️</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Right Panel - Upcoming Deadlines */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="section-card">
+            <div className="section-header">
+              <h2>⏰ Deadlines</h2>
+            </div>
+            {upcoming.length === 0 ? (
+              <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>No upcoming deadlines.</p>
+            ) : (
+              upcoming.map(task => (
+                <div className="deadline-item" key={task.id}>
+                  <div className="deadline-date">
+                    <div className="month">{new Date(task.endDate).toLocaleDateString('en-US', { month: 'short' })}</div>
+                    <div className="day">{new Date(task.endDate).getDate()}</div>
+                  </div>
+                  <div className="deadline-info">
+                    <div className="name">{task.title}</div>
+                    <div className="sub">{formatTime(task.endDate)}</div>
+                  </div>
+                </div>
+              ))
+            )}
+            <Link href="/tasks">
+              <button className="btn btn-outline btn-sm" style={{ width: '100%', marginTop: '1rem', justifyContent: 'center' }}>
+                View All Tasks
+              </button>
+            </Link>
+          </div>
+
+          {/* Weekly Progress */}
+          <div className="section-card">
+            <div className="section-header">
+              <h2>📊 Weekly Progress</h2>
+            </div>
+            {tasks.length === 0 ? (
+              <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>No tasks yet.</p>
+            ) : (
+              <>
+                <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--primary)', marginBottom: '0.25rem' }}>
+                  {Math.round((done.length / tasks.length) * 100)}%
+                </div>
+                <p style={{ fontSize: '0.8rem', color: 'var(--muted)', marginBottom: '0.75rem' }}>
+                  {done.length} of {tasks.length} tasks completed
+                </p>
+                <div style={{ background: 'var(--border)', borderRadius: '999px', height: '8px', overflow: 'hidden' }}>
+                  <div style={{
+                    background: 'var(--primary)',
+                    height: '100%',
+                    borderRadius: '999px',
+                    width: `${Math.round((done.length / tasks.length) * 100)}%`,
+                    transition: 'width 0.5s ease'
+                  }} />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+      </div>
+    </>
+  )
 }
