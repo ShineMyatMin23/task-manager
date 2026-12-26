@@ -46,8 +46,11 @@ export async function PUT(request, context) {
     })
 
     const task = await prisma.task.findFirst({
-      where: { id: parseInt(id) }
+      where: { id: parseInt(id), userId: parseInt(session.user.id) }
     })
+    if (!task) {
+      return NextResponse.json({ error: 'Task not found' }, { status: 404 })
+    }
     return NextResponse.json(task)
   } catch (error) {
     console.error('PUT error:', error)
